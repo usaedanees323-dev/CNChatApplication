@@ -3,9 +3,14 @@
 // Every UDP datagram = 20-byte header + payload (0..MAX_PAYLOAD bytes).
 // All multi-byte fields are in NETWORK byte order (big-endian) on the wire.
 //
+// session (byte 3): random non-zero number chosen when a peer program starts. If a peer
+// restarts, its session changes, so receivers know to forget the old sequence numbers.
+// seq: 0 for unreliable packets; reliable packets use 1,2,3,... per (sender -> receiver) stream.
+// ack: used by MSG_ACK only = the seq number being acknowledged (one ACK per packet).
+//
 //  0       1       2       3
 //  +-------+-------+-------+-------+
-//  |version| type  | flags |reserv.|   bytes 0-3
+//  |version| type  | flags |session|   bytes 0-3
 //  +-------+-------+-------+-------+
 //  |          sender_id            |   bytes 4-7    (32-bit)
 //  +-------+-------+-------+-------+
@@ -53,7 +58,7 @@ struct Header {
     uint8_t  version = PROTO_VERSION;
     uint8_t  type    = 0;
     uint8_t  flags   = 0;
-    uint8_t  reserved = 0;
+    uint8_t  session = 0;
     uint32_t sender_id = 0;
     uint32_t seq = 0;
     uint32_t ack = 0;
@@ -73,7 +78,7 @@ inline uint16_t inet_checksum(const uint8_t* data, size_t len) {
 // Build a packet (header + payload) ready for sendto(). Returns total length.
 inline size_t build_packet(uint8_t* out, const Header& h, const void* payload, size_t plen) {
     if (plen > MAX_PAYLOAD) plen = MAX_PAYLOAD;
-    out[0] = h.version; out[1] = h.type; out[2] = h.flags; out[3] = h.reserved;
+    out[0] = h.version; out[1] = h.type; out[2] = h.flags; out[3] = h.session;
     uint32_t v;
     v = htonl(h.sender_id); memcpy(out + 4,  &v, 4);
     v = htonl(h.seq);       memcpy(out + 8,  &v, 4);
@@ -102,7 +107,7 @@ inline const char* parse_error_str(ParseResult r) {
 // Parse a received packet. On PARSE_OK, h is filled and *payload points inside buf.
 inline ParseResult parse_packet(const uint8_t* buf, size_t n, Header& h, const uint8_t** payload) {
     if (n < HEADER_SIZE) return PARSE_TOO_SHORT;
-    h.version = buf[0]; h.type = buf[1]; h.flags = buf[2]; h.reserved = buf[3];
+    h.version = buf[0]; h.type = buf[1]; h.flags = buf[2]; h.session = buf[3];
     if (h.version != PROTO_VERSION) return PARSE_BAD_VERSION;
     uint32_t v;
     memcpy(&v, buf + 4,  4); h.sender_id = ntohl(v);
