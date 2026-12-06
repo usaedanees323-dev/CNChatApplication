@@ -26,5 +26,5 @@ int main(int argc, char* argv[]) {
         buf[n] = '\0';
         cout << "Got from " << inet_ntoa(from.sin_addr) << ":"
              << ntohs(from.sin_port) << " -> " << buf << endl;
-    }
+    } 
 }
