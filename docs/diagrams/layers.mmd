@@ -1,0 +1,10 @@
+flowchart TB
+  U["main.cpp: commands /chat /peers /share /download"] --> C["chat (M4)"]
+  U --> F["file store + downloader (M5, M6)"]
+  C --> M["membership (M3)"]
+  F --> M
+  C --> R["reliable UDP (M2)"]
+  F --> R
+  M --> R
+  R --> P["packet format + checksum (M1, protocol.h)"]
+  P --> S["UDP socket: sendto / recvfrom"]

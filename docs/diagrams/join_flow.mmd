@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant N as New peer
+  participant B as Bootstrap peer
+  participant O as Other peer
+  N->>B: JOIN (repeated every 1 s until answered)
+  B-->>N: JOIN_ACK (reliable, carries peer list)
+  N->>O: JOIN (peer in the list)
+  O-->>N: JOIN_ACK
+  loop every 1 s
+    N->>B: HEARTBEAT
+  end
+  Note over N,B: 5 s of silence = peer crashed, removed
+  N->>B: LEAVE (graceful exit)

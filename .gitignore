@@ -1,3 +1,12 @@
+# compiled programs
+peer
 udp_recv
 udp_send
+pkt_recv
+pkt_send
 *.o
+# files created while running
+store/
+downloads/
+shared_files/
+results/tmp/
