@@ -1,7 +1,16 @@
-CXX = g++
-CXXFLAGS = -std=c++17 -Wall -pthread
+# Makefile (project root) - owner: Tahir
+#   make          builds ./peer (the main program) and the four small test programs
+#   make clean    deletes everything that make built
+# New .cpp files in src/ are picked up automatically, nobody has to edit this file.
+CXX      = g++
+CXXFLAGS = -std=c++17 -Wall -Wextra -O1 -pthread -I. -Isrc
+SRC      = $(wildcard src/*.cpp)
+HDR      = $(wildcard src/*.h) protocol.h
 
-all: udp_recv udp_send pkt_recv pkt_send
+all: peer udp_recv udp_send pkt_recv pkt_send
+
+peer: $(SRC) $(HDR)
+	$(CXX) $(CXXFLAGS) $(SRC) -o $@
 
 udp_recv: udp_recv.cpp
 	$(CXX) $(CXXFLAGS) $< -o $@
@@ -16,4 +25,4 @@ pkt_send: pkt_send.cpp protocol.h
 	$(CXX) $(CXXFLAGS) $< -o $@
 
 clean:
-	rm -f udp_recv udp_send pkt_recv pkt_send
+	rm -f peer udp_recv udp_send pkt_recv pkt_send
