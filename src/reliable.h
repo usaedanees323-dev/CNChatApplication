@@ -47,7 +47,8 @@ void rel_remove_peer(uint32_t id);
 // Send to a known peer. reliable=true -> sequence number + ACK + resend.
 // reliable=false -> one plain UDP packet (heartbeats). Returns false if the peer is unknown,
 // the payload is too big (> MAX_PAYLOAD) or too many packets are already queued.
-bool rel_send(uint32_t peer_id, uint8_t type, const void* payload, size_t len, bool reliable = true);
+// flags: extra header flags for a reliable packet (for example FLAG_FIN = last piece of a chunk).
+bool rel_send(uint32_t peer_id, uint8_t type, const void* payload, size_t len, bool reliable = true, uint8_t flags = 0);
 
 // One unreliable packet to any address (JOIN to a bootstrap peer, LAN broadcast).
 bool rel_send_to(const sockaddr_in& addr, uint8_t type, const void* payload, size_t len);

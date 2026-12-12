@@ -58,10 +58,6 @@ r = rows("download_vs_loss.csv")
 if r:
     line_chart(group(r, "loss_percent", "time_s", True), "packet loss (%)", "download time (s)",
                "File download time vs packet loss", "graph_download_loss.png")
-r = rows("download_vs_sources.csv")
-if r:
-    bar_chart(group(r, "sources", "time_s", True), ["1", "2", "3"], "number of source peers", "download time (s)",
-              "File download time vs number of sources", "graph_download_sources.png")
 r = rows("download_crash.csv")
 if r:
     bar_chart(group(r, "scenario", "time_s", True), ["no crash", "source killed"], "", "download time (s)",
