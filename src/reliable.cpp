@@ -311,7 +311,7 @@ void rel_remove_peer(uint32_t id) {
     g_peers.erase(id);
 }
 
-bool rel_send(uint32_t peer_id, uint8_t type, const void* payload, size_t len, bool reliable) {
+bool rel_send(uint32_t peer_id, uint8_t type, const void* payload, size_t len, bool reliable, uint8_t flags) {
     if (len > MAX_PAYLOAD || (len && !payload)) return false;
     lock_guard<mutex> lk(g_m);
     auto it = g_peers.find(peer_id);
@@ -323,7 +323,7 @@ bool rel_send(uint32_t peer_id, uint8_t type, const void* payload, size_t len, b
     }
     if (p.queue.size() >= MAX_QUEUE) return false;
     Out o;
-    o.h = make_header(type, FLAG_RELIABLE, p.next_seq++, 0);
+    o.h = make_header(type, FLAG_RELIABLE | flags, p.next_seq++, 0);
     if (len) o.payload.assign((const uint8_t*)payload, (const uint8_t*)payload + len);
     p.queue.push_back(move(o));
     g_st.reliable_sent++;

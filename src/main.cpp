@@ -4,26 +4,23 @@
 //         ./peer --id 2 --port 5002 --bootstrap 127.0.0.1:5001        (join through peer 1)
 //         ./peer --id 3 --port 5003 --broadcast 5000                  (join by LAN broadcast)
 //         add  --loss 0.2  to throw away 20 % of received packets (testing)
+//         add  --serve-delay 300  to make this peer slow (300 ms per chunk it serves): a download
+//              then lasts long enough to kill a source peer in the middle of it (demo)
 //
 // What it does, step by step:
 //   1. read the command line options
 //   2. start the reliable UDP layer (M2) and set the fake packet loss (M9)
 //   3. start membership (M3) and join the group
-//   4. start chat (M4) and, if they exist, the file modules (M5, M6)
+//   4. start chat (M4) and the file modules (M5 store, M6 downloader, M7 re-replication)
 //   5. read commands from the keyboard until /leave
 //
-// ---- What the file commands need from Usaed's modules --------------------------------
-// The commands /share, /files and /download only work if src/file_store.h and
-// src/downloader.h exist (checked with __has_include below). They must provide:
-//     bool fs_start();                       // register message handlers, make the store folder
-//     bool dl_start();                       // register the download message handlers
-//     bool fs_share(const std::string& path);   // cut a local file into chunks and spread them
-//     void fs_print_files();                 // print shared files and who holds each chunk
-//     bool dl_download(const std::string& name, const std::string& out_path, int max_sources);
-//                                            // max_sources 0 = use every peer that has chunks
-// --------------------------------------------------------------------------------------
+//
 #include "chat.h"
+#include "downloader.h"
+#include "file_store.h"
+#include "glue.h"
 #include "loss_sim.h"
+#include "rereplication.h"
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -31,14 +28,7 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
-
-#if __has_include("file_store.h") && __has_include("downloader.h")
-#include "file_store.h"
-#include "downloader.h"
-#define HAVE_FILES 1
-#else
-#define HAVE_FILES 0
-#endif
+#include <unistd.h>
 
 using namespace std;
 
@@ -55,7 +45,7 @@ static void help() {
          << "  /peers                      list the peers that are alive\n"
          << "  /files                      list the shared files and chunk holders\n"
          << "  /share <path>               share a local file with the group\n"
-         << "  /download <name> [sources]  download a shared file (sources 0 or empty = all)\n"
+         << "  /download <name>            download a shared file\n"
          << "  /stats                      packet counters of the reliable layer\n"
          << "  /leave                      leave the group and quit\n" << endl;
 }
@@ -68,6 +58,19 @@ static void print_stats() {
          << " sim_dropped=" << s.sim_dropped << endl;
 }
 
+static void print_files() {
+    vector<Manifest> files = fs_list();
+    for (auto& m : files) {
+        cout << "  " << m.name << "  " << m.size << " bytes  " << m.chunk_count << " chunks  id " << m.id << endl;
+        for (uint32_t c = 0; c < m.chunk_count; c++) {
+            cout << "      chunk " << c << ":";
+            for (PeerId p : fs_holders(m.id, c)) cout << " " << p;
+            cout << endl;
+        }
+    }
+    cout << "FILES " << files.size() << endl;
+}
+
 int main(int argc, char** argv) {
     // 1. options
     uint32_t id   = atoi(opt(argc, argv, "--id", "0").c_str());
@@ -75,7 +78,8 @@ int main(int argc, char** argv) {
     string boot   = opt(argc, argv, "--bootstrap");
     int bport     = atoi(opt(argc, argv, "--broadcast", "0").c_str());
     double loss   = atof(opt(argc, argv, "--loss", "0").c_str());
-    if (id == 0) { cerr << "Usage: ./peer --id N --port P [--bootstrap ip:port | --broadcast port] [--loss 0.2]\n"; return 1; }
+    int serve_delay = atoi(opt(argc, argv, "--serve-delay", "0").c_str());
+    if (id == 0) { cerr << "Usage: ./peer --id N --port P [--bootstrap ip:port | --broadcast port] [--loss 0.2] [--serve-delay ms]\n"; return 1; }
 
     // 2. reliable layer + fake loss
     sim_set_loss(loss);
@@ -94,8 +98,9 @@ int main(int argc, char** argv) {
         cfg.use_broadcast = true;
         cfg.broadcast_port = bport;
     }
+    glue_init();      // lets chat, files and re-replication all listen for "peer left"
     mem_set_on_peer_joined([](const PeerInfo& p) { cout << "[group] peer " << p.id << " joined" << endl; });
-    mem_set_on_peer_left([](const PeerInfo& p, bool crashed) {
+    glue_on_peer_left([](const PeerInfo& p, bool crashed) {
         cout << "[group] peer " << p.id << (crashed ? " crashed (no heartbeat)" : " left") << endl;
     });
     mem_start(cfg);
@@ -107,10 +112,10 @@ int main(int argc, char** argv) {
 
     // 4. chat (and files)
     chat_start();
-#if HAVE_FILES
-    fs_start();
-    dl_start();
-#endif
+    fs_set_serve_delay_ms(serve_delay);
+    if (!fs_start("store")) return 1;     // M5: file store (chunks are kept in store/<id>/)
+    dl_start();                           // M6: downloader
+    rr_start();                           // M7: keep every chunk on at least 2 alive peers
     cout << "peer " << id << " ready on port " << rel_local_port() << " (loss " << loss * 100 << "%). Type /help" << endl;
 
     // 5. command loop
@@ -137,8 +142,7 @@ int main(int argc, char** argv) {
             if (!text.empty() && text[0] == ' ') text.erase(0, 1);
             if (!chat_send_private(to, text)) cout << "no such peer: " << to << endl;
         }
-#if HAVE_FILES
-        else if (cmd == "/files") fs_print_files();
+        else if (cmd == "/files") print_files();
         else if (cmd == "/share") {
             string path;
             in >> path;
@@ -146,24 +150,23 @@ int main(int argc, char** argv) {
             else if (!fs_share(path)) cout << "could not share " << path << endl;
         } else if (cmd == "/download") {
             string name;
-            int sources = 0;
-            in >> name >> sources;
-            if (name.empty()) { cout << "usage: /download <name> [sources]" << endl; continue; }
+            in >> name;
+            if (name.empty()) { cout << "usage: /download <name>" << endl; continue; }
+            FileId fid = 0;
+            for (auto& m : fs_list()) if (m.name == name) fid = m.id;
+            if (fid == 0) { cout << "no such shared file: " << name << " (see /files)" << endl; continue; }
             mkdir("downloads", 0755);
             auto t0 = chrono::steady_clock::now();
-            bool ok = dl_download(name, "downloads/" + name, sources);
+            bool ok = dl_download(fid, "downloads/" + name);
             double secs = chrono::duration<double>(chrono::steady_clock::now() - t0).count();
             if (ok) cout << "DOWNLOAD_OK " << name << " " << secs << endl;      // the benchmark scripts read these two lines
             else    cout << "DOWNLOAD_FAILED " << name << " " << secs << endl;
         }
-#else
-        else if (cmd == "/files" || cmd == "/share" || cmd == "/download")
-            cout << "file sharing is not built in (src/file_store.h and src/downloader.h are missing)" << endl;
-#endif
         else cout << "unknown command, type /help" << endl;
     }
 
     mem_leave();      // tell the others, then stop
     rel_stop();
-    return 0;
+    cout.flush();
+    _exit(0);         // the file store has background threads; leave at once instead of tearing down their data
 }
