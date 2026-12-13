@@ -7,7 +7,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 [ -x ./peer ] || make || exit 1
 BASE=6200
-T=tahir/results/tmp
+T=/tmp/cn_peer_test
 FILE=test_big.bin
 rm -rf "$T" store downloads; mkdir -p "$T" downloads shared_files
 head -c 6000000 /dev/urandom > shared_files/$FILE      # 6 MB = 23 chunks
