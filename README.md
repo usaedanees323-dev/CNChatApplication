@@ -1,51 +1,54 @@
-# P2P Group Chat + File Sharing over UDP (EC-330)
+# CN Sem Project - Serverless P2P Group Chat and File Sharing over UDP
 
-A serverless peer-to-peer program in C++17. Peers find each other, chat as a group, and share files
-in chunks. Everything runs on raw UDP sockets; reliability (ACKs, retransmission) is our own code.
+EC-330 Computer Networks. A peer-to-peer program in C++17 using only raw UDP sockets (no networking libraries).
+Peers find each other without a server, chat as a group, and share files in chunks that are spread over several peers.
+A download still works if a source peer crashes in the middle of it.
 
-## Build
-    make              # builds ./peer (plus udp_send/udp_recv/pkt_send/pkt_recv)
-    make clean
+## Folders
 
-## Run
-First peer:   ./peer --id 1 --port 5001
-Next peers:   ./peer --id 2 --port 5002 --bootstrap 127.0.0.1:5001
-Options: --id N  --port P  --bootstrap ip:port  --broadcast port  --loss 0.1 (drop 10% of received packets)
-         --serve-delay 300 (this peer answers chunk requests slowly; used to demo a crash during a download)
+| Folder | Owner | Contents |
+| --- | --- | --- |
+| `ayaan/` | Ayaan | M2 reliable UDP (`reliable.*`), M3 membership (`membership.*`), M4 group chat (`chat.*`), and their tests in `ayaan/tests/` |
+| `usaed/` | Usaed | M5 file store (`file_store.*`), M6 downloader (`downloader.*`), re-replication (`rereplication.*`), `sha256.h`, `payloads.h`, `log.h`, SHA-256 test |
+| `tahir/` | Tahir | M8 main program (`main.cpp`), packet-loss simulator (`loss_sim.h`), packet-format test, `scripts/` (demo, tests, benchmarks, graphs), `docs/` (protocol spec, demo guide, diagrams), `results/` |
 
-## Commands inside a peer
-    /peers                  list alive peers
-    /chat <text>  or plain text    message to the whole group
-    /msg <id> <text>        private message
-    /share <path>           share a file (cut into 256 KB chunks, 2 copies of each chunk)
-    /files                  list shared files
-    /download <name>        download a shared file from the peers that hold its chunks
-    /stats                  packet counters
-    /leave                  leave the group
-    /help
+`protocol.h` (the 20-byte packet header, checksum, message types) is shared by everybody. `udp_send`, `udp_recv`, `pkt_send` and `pkt_recv` are the small test tools the project started with.
 
-## Layout
-    protocol.h          packet format (M1)             src/reliable.*     reliable UDP (M2)
-    src/membership.*    join/leave/heartbeat (M3)      src/chat.*         group chat (M4)
-    src/file_store.*    chunks, SHA-256, placement (M5) src/downloader.*   multi-source download (M6)
-    src/rereplication.* keep 2 copies of every chunk (M7)  src/payloads.h  payload layouts of the file messages
-    src/sha256.h        hand-written SHA-256           src/glue.*         lets several modules share a handler
-    src/main.cpp        the program + commands         src/loss_sim.h     packet-loss simulator
-    tests/              unit tests                     scripts/           demo, tests, benchmarks, graphs
-    docs/               protocol spec, demo guide, diagrams   results/     benchmark CSVs and graphs
+## How it fits together
+
+    main.cpp (commands)
+      chat (M4)      file store (M5) + downloader (M6) + re-replication
+      membership (M3): join, leave, heartbeat, crash detection
+      reliable UDP (M2): sequence numbers, ACKs, resend, in-order delivery
+      protocol.h: packet format + checksum
+      UDP socket
+
+## Build and run
+
+    make                       # builds ./peer
+    ./peer --id 1 --port 5001
+    ./peer --id 2 --port 5002 --bootstrap 127.0.0.1:5001
+
+Options: `--id`, `--port`, `--bootstrap ip:port`, `--broadcast port`, `--loss 0.1` (drop 10% of received packets),
+`--serve-delay 300` (slow peer, used to demo a crash during a download).
+
+Commands inside a peer: `/peers`, `/msg <id> <text>`, `/share <path>`, `/files`, `/download <name>`, `/stats`, `/leave`, `/help`.
+Plain text is sent to the whole group.
 
 ## Tests
-    make -C tests                 # builds the tests
-    ./tests/bin/test_protocol     # packet format (expects: PASS)
-    ./tests/run_reliable_test.sh  # reliable layer under 0/10/30% loss
-    ./tests/run_group_test.sh     # join/chat/leave/crash with several peers
-    ./tests/bin/test_sha256       # SHA-256 against known values (expects: SHA256_OK)
-    ./scripts/test_files.sh       # 4 real peers: share, download, crash during download, 10% loss
-    ./scripts/run_4_peers.sh      # 4 peers in tmux for a live demo
 
-## Benchmarks and graphs
-    ./scripts/benchmark_reliable.sh   # time vs loss for the reliable layer
-    ./scripts/benchmark_download.sh   # download time vs loss, and with a source peer killed
-    python3 scripts/plot_graphs.py    # makes the PNG graphs in results/
+    make tests                              # builds the test programs into bin/
+    ./bin/test_protocol                     # packet format        (expects PASS)
+    ./bin/test_sha256                       # SHA-256              (expects SHA256_OK)
+    ./ayaan/tests/run_reliable_test.sh      # reliable layer with 0/10/20/30% loss
+    ./ayaan/tests/run_group_test.sh         # join, chat, crash detection with 4 peers
+    ./tahir/scripts/test_files.sh           # real peers: share, download, crash during download, 10% loss
 
-See docs/DEMO.md for the demo steps and docs/protocol_spec.md for the protocol.
+## Demo, benchmarks, graphs
+
+    ./tahir/scripts/run_4_peers.sh          # 4 peers in tmux (needs tmux); see tahir/docs/DEMO.md
+    ./tahir/scripts/benchmark_reliable.sh   # reliable layer: time vs packet loss
+    ./tahir/scripts/benchmark_download.sh   # download time vs loss, and with a source peer killed
+    python3 tahir/scripts/plot_graphs.py    # graphs in tahir/results/ (needs matplotlib)
+
+The packet formats and all message layouts are in `tahir/docs/protocol_spec.md`.
