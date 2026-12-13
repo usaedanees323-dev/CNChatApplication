@@ -9,4 +9,6 @@ pkt_send
 store/
 downloads/
 shared_files/
-results/tmp/
+tahir/results/tmp/
+bin/
+logs/
