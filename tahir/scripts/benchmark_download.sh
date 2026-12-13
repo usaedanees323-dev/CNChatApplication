@@ -19,8 +19,8 @@ LOSSES=${LOSSES:-"0 0.05 0.1 0.2"}
 KILL_AFTER=${KILL_AFTER:-1}
 CRASH_DELAY=${CRASH_DELAY:-400}      # ms every peer waits before serving a chunk, so the download lasts a few seconds
 CRASH_LOSS=${CRASH_LOSS:-0.1}
-T=tahir/results/tmp
-mkdir -p results "$T"
+T=/tmp/cn_peer_test
+mkdir -p tahir/results "$T"
 
 # run_one <loss> <serve_delay_ms> <kill_after>
 #   starts the peers, shares FILE on peer 1, downloads it on the last peer and prints
@@ -77,5 +77,5 @@ for t in $(seq 1 "$TRIALS"); do
   r=$(run_one "$CRASH_LOSS" "$CRASH_DELAY" 0);            echo "no crash,$t,${r% *},${r#* }" | tee -a tahir/results/download_crash.csv
   r=$(run_one "$CRASH_LOSS" "$CRASH_DELAY" "$KILL_AFTER"); echo "source killed,$t,${r% *},${r#* }" | tee -a tahir/results/download_crash.csv
 done
-rm -rf tahir/results/tmp store downloads
+rm -rf "$T" store downloads
 echo "saved tahir/results/download_vs_loss.csv and tahir/results/download_crash.csv"
