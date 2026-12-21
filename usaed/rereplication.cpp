@@ -26,9 +26,9 @@ void repair(PeerId gone) {
                 fs_add_holder(m.id, c, target);
                 fs_announce_holders(m.id, c);
                 fixed++;
-                ULOG("[rereplicate] chunk " << c << " of '" << m.name << "' copied to peer " << target);
+                ULOG("rereplicate chunk " << c << " of '" << m.name << "' copied to peer " << target);
             } else {
-                ULOG("[rereplicate] could not copy chunk " << c << " of '" << m.name << "' to peer " << target);
+                ULOG("rereplicate could not copy chunk " << c << " of '" << m.name << "' to peer " << target);
             }
         }
     }
